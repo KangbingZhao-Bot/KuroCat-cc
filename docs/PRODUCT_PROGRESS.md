@@ -96,6 +96,10 @@
 
 ## 三、历史版本更新与 Bug 修复全量记录
 
+### 未发布
+
+- macOS、Windows、Linux 新增 `show` / `hide` CLI，可重复操作当前桌面会话中的实例。仅 OBS 显示优先，两条命令均返回 3 并保留捕获窗口和设置。全屏自动隐藏继续生效，退出全屏后按最近一次显隐命令恢复。
+
 ### `v1.7.2`（2026-12-03）
 
 - **密码框安全输入模式闭眼（#107）**：三端系统识别密码框获得焦点（macOS `IsSecureEventInputEnabled`/AX、Windows UIA/`ES_PASSWORD`、Linux AT-SPI）时小猫自动闭眼，并暂停打字动画、键帽气泡、按键音效与今日击键/KPM 统计；Linux AT-SPI 增加 `GCancellable` 生命周期保护与旧版 `(s)` 注册签名回退。

@@ -105,6 +105,7 @@ constexpr const wchar_t* UPDATE_MIRROR_PAGE_URL = L"https://kurocat-download.app
 constexpr const char* UPDATE_ASSET_NAME = "KuroCat-Windows-x64.exe";
 constexpr size_t UPDATE_MAX_DOWNLOAD_BYTES = 256u * 1024u * 1024u;
 constexpr UINT WM_TRAYICON = WM_APP + 1;
+constexpr UINT WM_SET_PET_VISIBILITY = WM_APP + 6;
 constexpr UINT WM_WAKE_EXISTING = WM_APP + 2;
 constexpr UINT WM_UPDATE_CHECK_DONE = WM_APP + 3;
 constexpr UINT WM_UPDATE_DOWNLOAD_DONE = WM_APP + 4;
@@ -1317,12 +1318,13 @@ void assertTopmost(AppState& app) {
                  SWP_NOMOVE | SWP_NOSIZE | SWP_NOACTIVATE | SWP_NOOWNERZORDER | SWP_NOSENDCHANGING);
 }
 
-void setPetVisible(AppState& app, bool visible, bool showHintBalloon = false) {
+void setPetVisible(AppState& app, bool visible, bool showHintBalloon = false, bool respectFullscreen = false) {
     app.isVisible = visible;
     if (!visible) app.keySound.silencePurr();
-    app.hiddenByFullscreen = false;
+    app.hiddenByFullscreen = visible && respectFullscreen && app.settings.autoHideFullscreen &&
+                             app.settings.obsCaptureMode == 0 && isForegroundFullscreen(app.hwnd);
     if (app.hwnd && IsWindow(app.hwnd)) {
-        ShowWindow(app.hwnd, visible ? SW_SHOWNOACTIVATE : SW_HIDE);
+        ShowWindow(app.hwnd, visible && !app.hiddenByFullscreen ? SW_SHOWNOACTIVATE : SW_HIDE);
         if (visible) {
             double now = nowSeconds();
             app.lastTickTime = now;
@@ -6892,6 +6894,14 @@ LRESULT CALLBACK wndProc(HWND hwnd, UINT msg, WPARAM wParam, LPARAM lParam) {
             }
             return 0;
 
+        case WM_SET_PET_VISIBILITY: {
+            if (!app || !app->hwnd || wParam > 1) return 0;
+            if (app->settings.obsCaptureMode == 1 && app->settings.obsHideDesktop) return 3;
+            const bool visible = wParam != 0;
+            if (app->isVisible != visible) setPetVisible(*app, visible, false, true);
+            return 1; // Distinguish acknowledgement from the default window procedure.
+        }
+
         case WM_WAKE_EXISTING:
             if (app) {
                 // Re-launching KuroCat.exe unlocks click-through, restores visibility & opens settings menu!
@@ -7211,9 +7221,53 @@ std::wstring layoutKeyBadge(PhysicalKey key, UINT scanCode) {
     return std::wstring(chars, count);
 }
 
+// A tray window is scoped to the interactive desktop. Also verify its process user
+// so launching the CLI under another account cannot control that desktop's cat.
+bool hasSameUser(HWND window) {
+    DWORD pid = 0;
+    GetWindowThreadProcessId(window, &pid);
+    HANDLE process = OpenProcess(PROCESS_QUERY_LIMITED_INFORMATION, FALSE, pid);
+    if (!process) return false;
+
+    auto userInfo = [](HANDLE source, void* buffer, DWORD capacity) {
+        HANDLE token = nullptr;
+        if (!OpenProcessToken(source, TOKEN_QUERY, &token)) return false;
+        DWORD length = 0;
+        const bool ok = GetTokenInformation(token, TokenUser, buffer, capacity, &length) != FALSE;
+        CloseHandle(token);
+        return ok;
+    };
+    alignas(TOKEN_USER) BYTE local[sizeof(TOKEN_USER) + SECURITY_MAX_SID_SIZE] = {};
+    alignas(TOKEN_USER) BYTE remote[sizeof(TOKEN_USER) + SECURITY_MAX_SID_SIZE] = {};
+    const bool matches = userInfo(GetCurrentProcess(), local, sizeof(local)) &&
+                         userInfo(process, remote, sizeof(remote)) &&
+                         EqualSid(reinterpret_cast<TOKEN_USER*>(local)->User.Sid,
+                                  reinterpret_cast<TOKEN_USER*>(remote)->User.Sid);
+    CloseHandle(process);
+    return matches;
+}
+
+int runVisibilityCLI(bool visible) {
+    HWND owner = FindWindowW(TRAY_OWNER_CLASS, nullptr);
+    DWORD_PTR reply = 0;
+    if (!owner || !hasSameUser(owner) ||
+        !SendMessageTimeoutW(owner, WM_SET_PET_VISIBILITY, visible, 0,
+                             SMTO_ABORTIFHUNG | SMTO_ERRORONEXIT, 2000, &reply)) return 1;
+    if (reply == 3) return 3;
+    return reply == 1 ? 0 : 1;
+}
+
 } // namespace
 
 int WINAPI wWinMain(HINSTANCE hInst, HINSTANCE, PWSTR, int) {
+    int argc = 0;
+    if (LPWSTR* args = CommandLineToArgvW(GetCommandLineW(), &argc)) {
+        const bool show = argc > 1 && std::wcscmp(args[1], L"show") == 0;
+        const bool hide = argc > 1 && std::wcscmp(args[1], L"hide") == 0;
+        LocalFree(args);
+        if (show || hide) return argc == 2 ? runVisibilityCLI(show) : 2;
+    }
+
     { // skins carrying a newer minAppVersion are refused with an upgrade hint
         std::wstring v = APP_VERSION;
         SkinSpec::appVersion.assign(v.begin(), v.end());
@@ -7372,7 +7426,7 @@ int WINAPI wWinMain(HINSTANCE hInst, HINSTANCE, PWSTR, int) {
         SetPropW(app.menuOwnerHwnd, VERSION_PROP, (HANDLE)(INT_PTR)myVersion);
         // When elevated, UIPI would drop messages from the (non-elevated) taskbar and from a
         // re-launched KuroCat. Explicitly allow the few messages we rely on.
-        const UINT allowed[] = { WM_TRAYICON, WM_WAKE_EXISTING, WM_REQUEST_QUIT };
+        const UINT allowed[] = { WM_TRAYICON, WM_WAKE_EXISTING, WM_REQUEST_QUIT, WM_SET_PET_VISIBILITY };
         for (UINT m : allowed) ChangeWindowMessageFilterEx(app.menuOwnerHwnd, m, MSGFLT_ALLOW, nullptr);
         if (g_msgTaskbarCreated) ChangeWindowMessageFilterEx(app.menuOwnerHwnd, g_msgTaskbarCreated, MSGFLT_ALLOW, nullptr);
     }

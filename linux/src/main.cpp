@@ -562,6 +562,72 @@ static bool isOtherWindowFullscreen(LinuxApp& app) {
     return isFs;
 }
 
+static void setPetVisible(LinuxApp& app, bool visible, bool respectFullscreen = false) {
+    if (app.isVisible == visible) return;
+    app.isVisible = visible;
+    const bool fullscreen = visible && respectFullscreen && app.settings.autoHideFullscreen &&
+                            isOtherWindowFullscreen(app);
+    app.hiddenByFullscreen = fullscreen;
+    if (visible && !fullscreen) {
+        app.lastTickTime = nowSeconds();
+        gtk_widget_show(app.window);
+    } else {
+        app.keySound.silencePurr();
+        gtk_widget_hide(app.window);
+    }
+}
+
+static constexpr char visibilityBusName[] = "com.chanke.KuroCat.Visibility";
+static constexpr char visibilityPath[] = "/com/chanke/KuroCat/Visibility";
+
+static int runVisibilityCLI(bool visible) {
+    GDBusConnection* bus = g_bus_get_sync(G_BUS_TYPE_SESSION, nullptr, nullptr);
+    if (!bus) {
+        std::fputs("Cannot connect to the desktop session bus.\n", stderr);
+        return 1;
+    }
+    GVariant* reply = g_dbus_connection_call_sync(bus, visibilityBusName, visibilityPath,
+        visibilityBusName, "SetVisible", g_variant_new("(b)", visible), G_VARIANT_TYPE("(i)"),
+        G_DBUS_CALL_FLAGS_NO_AUTO_START, 2000, nullptr, nullptr);
+    g_object_unref(bus);
+    if (!reply) {
+        std::fputs("No running KuroCat instance acknowledged the visibility command.\n", stderr);
+        return 1;
+    }
+    gint32 result = 1;
+    g_variant_get(reply, "(i)", &result);
+    g_variant_unref(reply);
+    if (result == 3) std::fputs("Visibility is controlled by OBS-only mode.\n", stderr);
+    return result == 0 || result == 3 ? result : 1;
+}
+
+static guint listenForVisibilityCLI(LinuxApp& app, GDBusConnection* bus) {
+    constexpr char xml[] =
+        "<node><interface name='com.chanke.KuroCat.Visibility'>"
+        "<method name='SetVisible'><arg type='b' direction='in'/>"
+        "<arg type='i' direction='out'/></method></interface></node>";
+    static const GDBusInterfaceVTable handlers = {
+        +[](GDBusConnection*, const gchar*, const gchar*, const gchar*, const gchar*,
+            GVariant* parameters, GDBusMethodInvocation* invocation, gpointer data) {
+            auto& state = *static_cast<LinuxApp*>(data);
+            if (state.settings.obsCaptureMode > 0 && state.settings.obsHideDesktop) {
+                g_dbus_method_invocation_return_value(invocation, g_variant_new("(i)", 3));
+                return;
+            }
+            gboolean visible = FALSE;
+            g_variant_get(parameters, "(b)", &visible);
+            setPetVisible(state, visible, true);
+            g_dbus_method_invocation_return_value(invocation, g_variant_new("(i)", 0));
+        }, nullptr, nullptr, {}
+    };
+    GDBusNodeInfo* info = g_dbus_node_info_new_for_xml(xml, nullptr);
+    if (!info) return 0;
+    const guint registration = g_dbus_connection_register_object(
+        bus, visibilityPath, info->interfaces[0], &handlers, &app, nullptr, nullptr);
+    g_dbus_node_info_unref(info);
+    return registration;
+}
+
 static void getDefaultOrigin(int w, int h, int& outX, int& outY) {
     GdkDisplay* dpy = gdk_display_get_default();
     GdkMonitor* mon = dpy ? gdk_display_get_primary_monitor(dpy) : nullptr;
@@ -2694,11 +2760,7 @@ static void showPopupMenu(LinuxApp& app, GdkEventButton* evt) {
     addSep();
 
     addAction(app.isVisible ? tr("隐藏桌宠", "Hide Pet", "Скрыть питомца") : tr("显示桌宠", "Show Pet", "Показать питомца"), G_CALLBACK(+[](GtkMenuItem*, gpointer) {
-        g_app->isVisible = !g_app->isVisible;
-        if (!g_app->isVisible) g_app->keySound.silencePurr();
-        g_app->hiddenByFullscreen = false;
-        if (g_app->isVisible) gtk_widget_show(g_app->window);
-        else gtk_widget_hide(g_app->window);
+        setPetVisible(*g_app, !g_app->isVisible);
     }));
 
     // Quick Cat Skin switcher submenu
@@ -3884,6 +3946,15 @@ static std::string layoutKeyBadge(PhysicalKey key, uint16_t keycode) {
 }
 
 int main(int argc, char** argv) {
+    if (argc > 1) {
+        const bool show = std::strcmp(argv[1], "show") == 0;
+        const bool hide = std::strcmp(argv[1], "hide") == 0;
+        if (show || hide) {
+            if (argc == 2) return runVisibilityCLI(show);
+            std::fputs("Usage: kurocat show|hide\n", stderr);
+            return 2;
+        }
+    }
     SkinSpec::appVersion = APP_VERSION; // skins carrying a newer minAppVersion are refused with an upgrade hint
     if (argc > 1 && (std::strcmp(argv[1], "--version") == 0 || std::strcmp(argv[1], "-v") == 0)) {
         std::printf("KuroCat %s\n", APP_VERSION);
@@ -4028,6 +4099,7 @@ int main(int argc, char** argv) {
 
     applyWindowScaleAndPos(app, false);
     gtk_widget_show_all(app.window);
+    if (app.settings.obsCaptureMode > 0) applyOBSMode(app);
     refreshWindowGeometry(app);
 
     app.lastTickTime = nowSeconds();
@@ -4041,7 +4113,15 @@ int main(int argc, char** argv) {
     }
     startAsyncUpdateCheck(false, 2500);
 
+    GDBusConnection* visibilityBus = g_bus_get_sync(G_BUS_TYPE_SESSION, nullptr, nullptr);
+    const guint registration = visibilityBus ? listenForVisibilityCLI(app, visibilityBus) : 0;
+    const guint busOwner = registration ? g_bus_own_name_on_connection(
+        visibilityBus, visibilityBusName, G_BUS_NAME_OWNER_FLAGS_DO_NOT_QUEUE,
+        nullptr, nullptr, nullptr, nullptr) : 0;
     gtk_main();
+    if (busOwner) g_bus_unown_name(busOwner);
+    if (registration) g_dbus_connection_unregister_object(visibilityBus, registration);
+    if (visibilityBus) g_object_unref(visibilityBus);
     stopMusicPoller();
     CatSettings::saveStats(app.statsDay, app.input.totalKeystrokesToday, app.physics.totalPetSessions);
     app.input.stop();

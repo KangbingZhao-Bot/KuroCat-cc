@@ -33,6 +33,12 @@ jobs:
           call build.bat
           dir KuroCat.exe
 
+      - name: Test visibility CLI on the interactive desktop
+        shell: pwsh
+        run: |
+          $match = Select-String '^constexpr .*APP_VERSION = L"([^"]+)"' windows/src/main.cpp
+          python tests/visibility/smoke.py windows/KuroCat.exe $match.Matches[0].Groups[1].Value
+
       - name: Determine whether release signing is configured
         if: startsWith(github.ref, 'refs/tags/v')
         id: windows-signing
@@ -167,6 +173,13 @@ jobs:
           ditto -c -k --sequesterRsrc --keepParent KuroCat.app KuroCat-macOS-universal.zip
           ls -lh KuroCat-macOS-universal.zip
 
+      - name: Test visibility CLI on the interactive desktop
+        run: |
+          swiftc tests/visibility/window.swift -o "$RUNNER_TEMP/kurocat-window"
+          python3 tests/visibility/smoke.py KuroCat.app/Contents/MacOS/KuroCat \
+            "$(/usr/libexec/PlistBuddy -c 'Print :CFBundleShortVersionString' Resources/Info.plist)" \
+            "$RUNNER_TEMP/kurocat-window"
+
       - name: Upload macOS universal app artifact
         uses: actions/upload-artifact@v4
         with:
@@ -217,6 +230,19 @@ jobs:
             '
           sudo chown -R "$(id -u):$(id -g)" linux
           ls -lh "linux/KuroCat-Linux-${{ matrix.arch }}.deb" "linux/KuroCat-Linux-${{ matrix.tar_arch }}.tar.gz"
+
+      - name: Test visibility CLI with X11 and a window manager
+        if: matrix.arch == 'amd64'
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y -qq --no-install-recommends \
+            dbus-daemon libgtk-3-0t64 libxi6 openbox wmctrl x11-utils xauth xdotool xvfb
+          xvfb-run -a -s '-screen 0 1280x800x24' dbus-run-session -- bash -euc '
+            openbox &
+            trap "kill $!" EXIT
+            timeout 10 bash -c "until wmctrl -m >/dev/null 2>&1; do sleep 0.1; done"
+            python3 tests/visibility/smoke.py linux/kurocat "$(linux/kurocat --version | cut -d " " -f 2)"
+          '
 
       - name: Upload Linux artifacts
         uses: actions/upload-artifact@v4

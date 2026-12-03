@@ -177,6 +177,22 @@ Free code signing provided by [SignPath.io](https://about.signpath.io/), certifi
 
 ---
 
+## Show or hide from the command line
+
+With KuroCat running in your desktop session, pass `show` or `hide` to the app executable.
+
+| Platform | Example |
+| --- | --- |
+| macOS | `/Applications/KuroCat.app/Contents/MacOS/KuroCat hide` |
+| Linux | `kurocat hide` |
+| Windows (PowerShell) | `(Start-Process .\KuroCat.exe -ArgumentList hide -Wait -PassThru).ExitCode` |
+
+Repeated commands are safe. Exit status is `0` when the visibility preference is applied or already set,
+`1` if the running instance cannot be reached, `2` for extra arguments to either command, and
+`3` when OBS-only mode controls visibility. In OBS-only mode both commands leave the capture window,
+rendering and settings alone. With fullscreen auto-hide active, `show` takes effect when fullscreen
+ends, while `hide` keeps the pet hidden. Linux uses the desktop session D-Bus.
+
 ## Contributing
 
 - **Submit Skins & Keyboards**: Open a PR on [KuroCat-Workshop](https://github.com/chanke17/KuroCat-Workshop) to publish your `.kurocat` or `.kurokb` creations to the Community Plaza.

@@ -1,6 +1,15 @@
 import Foundation
 import AppKit
 
+if let argument = CommandLine.arguments.dropFirst().first,
+   let command = VisibilityCLI(command: argument) {
+    guard CommandLine.arguments.count == 2 else {
+        fputs("Usage: KuroCat show|hide\n", stderr)
+        exit(2)
+    }
+    exit(command.run())
+}
+
 // Support headless multi-pose preview rendering for visual verification
 if let idx = CommandLine.arguments.firstIndex(of: "--render-preview"),
    idx + 1 < CommandLine.arguments.count {
