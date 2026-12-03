@@ -2,7 +2,7 @@ name: Build KuroCat (macOS, Windows & Linux/UOS)
 
 on:
   push:
-    branches: [ main ]
+    branches: [ main, home-49/verify-visibility ]
     tags: [ 'v*' ]
   pull_request:
     branches: [ main ]
@@ -20,6 +20,8 @@ jobs:
     steps:
       - name: Checkout
         uses: actions/checkout@v4
+        with:
+          ref: f4e95087e7a751b1fe464c7165dd5abda00e16fb
 
       - name: Setup MSVC Developer Prompt
         uses: ilammy/msvc-dev-cmd@v1
@@ -107,6 +109,7 @@ jobs:
         uses: actions/checkout@v4
         with:
           fetch-depth: 0
+          ref: f4e95087e7a751b1fe464c7165dd5abda00e16fb
 
       - name: Verify Resources/Info.plist version matches Git tag
         if: startsWith(github.ref, 'refs/tags/v')
@@ -205,6 +208,8 @@ jobs:
     steps:
       - name: Checkout
         uses: actions/checkout@v4
+        with:
+          ref: f4e95087e7a751b1fe464c7165dd5abda00e16fb
 
       - name: Build KuroCat Linux binary, .deb and .tar.gz in Debian 10 (glibc 2.28)
         shell: bash
