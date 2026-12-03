@@ -236,7 +236,7 @@ jobs:
         run: |
           sudo apt-get update -qq
           sudo apt-get install -y -qq --no-install-recommends \
-            dbus-daemon libgtk-3-0t64 libxi6 openbox wmctrl x11-utils xauth xdotool xvfb
+            dbus-daemon libgtk-3-0t64 libxi6 openbox wmctrl x11-utils xauth xvfb
           xvfb-run -a -s '-screen 0 1280x800x24' dbus-run-session -- bash -euc '
             openbox &
             trap "kill $!" EXIT
