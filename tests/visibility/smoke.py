@@ -1,7 +1,6 @@
 """Run on a dedicated test desktop with no other copy of KuroCat."""
 import os
 from pathlib import Path
-import re
 import subprocess
 import sys
 import tempfile
@@ -66,11 +65,13 @@ def windows_probe(pid):
 
 
 def linux_window(pid):
-    result = subprocess.run(
-        ["xdotool", "search", "--all", "--pid", str(pid), "--name", "^KuroCat$"],
-        capture_output=True, text=True, timeout=5,
-    )
-    return result.stdout.strip().splitlines()[0] if result.stdout.strip() else ""
+    # Only the managed X11 client is the pet. GTK also creates an unmapped
+    # application leader with a similar title and the same PID.
+    for line in check("wmctrl", "-lp").splitlines():
+        fields = line.split(maxsplit=4)
+        if len(fields) == 5 and fields[2] == str(pid) and fields[4] == "KuroCat":
+            return fields[0]
+    return ""
 
 
 def linux_state(window):

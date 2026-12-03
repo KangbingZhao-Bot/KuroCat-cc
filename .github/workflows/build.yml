@@ -13,7 +13,6 @@ permissions:
 
 jobs:
   build-windows:
-    if: github.ref_name != 'home-49/verify-visibility'
     runs-on: windows-latest
     permissions:
       actions: read
@@ -22,7 +21,7 @@ jobs:
       - name: Checkout
         uses: actions/checkout@v4
         with:
-          ref: f4e95087e7a751b1fe464c7165dd5abda00e16fb
+          ref: dec0369e74fb7e037ce50b4e6ae6b3952ce55e97
 
       - name: Setup MSVC Developer Prompt
         uses: ilammy/msvc-dev-cmd@v1
@@ -110,7 +109,7 @@ jobs:
         uses: actions/checkout@v4
         with:
           fetch-depth: 0
-          ref: f4e95087e7a751b1fe464c7165dd5abda00e16fb
+          ref: dec0369e74fb7e037ce50b4e6ae6b3952ce55e97
 
       - name: Verify Resources/Info.plist version matches Git tag
         if: startsWith(github.ref, 'refs/tags/v')
@@ -191,7 +190,6 @@ jobs:
           path: KuroCat-macOS-universal.zip
 
   build-linux:
-    if: github.ref_name != 'home-49/verify-visibility'
     strategy:
       matrix:
         include:
@@ -211,7 +209,7 @@ jobs:
       - name: Checkout
         uses: actions/checkout@v4
         with:
-          ref: f4e95087e7a751b1fe464c7165dd5abda00e16fb
+          ref: dec0369e74fb7e037ce50b4e6ae6b3952ce55e97
 
       - name: Build KuroCat Linux binary, .deb and .tar.gz in Debian 10 (glibc 2.28)
         shell: bash
@@ -243,7 +241,7 @@ jobs:
         run: |
           sudo apt-get update -qq
           sudo apt-get install -y -qq --no-install-recommends \
-            dbus-daemon libgtk-3-0t64 libxi6 openbox wmctrl x11-utils xauth xdotool xvfb
+            dbus-daemon libgtk-3-0t64 libxi6 openbox wmctrl x11-utils xauth xvfb
           xvfb-run -a -s '-screen 0 1280x800x24' dbus-run-session -- bash -euc '
             openbox &
             trap "kill $!" EXIT
