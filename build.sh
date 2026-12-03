@@ -100,6 +100,7 @@ SWIFT_SOURCES=(
     "$ROOT/Sources/CoatPatterns.swift"
     "$ROOT/Sources/OverlayWindow.swift"
     "$ROOT/Sources/NowPlayingMonitor.swift"
+    "$ROOT/Sources/VisibilityCLI.swift"
     "$ROOT/Sources/AppDelegate.swift"
     "$ROOT/Sources/main.swift"
 )

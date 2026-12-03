@@ -67,6 +67,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
     private var screensAsleep = false
     private var lastDemoKeyTime: CFTimeInterval = 0
     private var isPetVisible = true
+    private var visibilityCLIPort: CFMessagePort?
     private var availableUpdateVersion: String?
     private var availableUpdateURL: URL?
     private var availableAssetSHA256: String?   // GitHub-published digest; nil = notify only
@@ -184,6 +185,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         startRenderLoop()
         startWindowWatchdog()
         startHourlyAnnouncement()
+        startVisibilityCLI(attempts: 20)
 
         // Show one-time What's New changelog after an update to a new version
         DispatchQueue.main.asyncAfter(deadline: .now() + 1.2) { [weak self] in
@@ -199,7 +201,20 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         }
     }
 
+    private func startVisibilityCLI(attempts: Int) {
+        visibilityCLIPort = VisibilityCLI.listen(delegate: self)
+        // A replaced copy can still be finishing its existing termination handover.
+        if visibilityCLIPort == nil && attempts > 1 {
+            DispatchQueue.main.asyncAfter(deadline: .now() + 0.2) { [weak self] in
+                self?.startVisibilityCLI(attempts: attempts - 1)
+            }
+        }
+    }
+
     func applicationWillTerminate(_ notification: Notification) {
+        if let visibilityCLIPort {
+            CFMessagePortInvalidate(visibilityCLIPort)
+        }
         outsideClickMonitors.forEach(NSEvent.removeMonitor)
         outsideClickMonitors.removeAll()
         let dnc = DistributedNotificationCenter.default()
@@ -1243,7 +1258,12 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
     }
 
     @objc private func toggleVisibility() {
-        isPetVisible.toggle()
+        setPetVisible(!isPetVisible)
+    }
+
+    func setPetVisible(_ visible: Bool) {
+        guard isPetVisible != visible else { return }
+        isPetVisible = visible
         if !isPetVisible { KeySoundEngine.shared.silencePurr() }
         statusItem?.isVisible = true
         if isPetVisible {

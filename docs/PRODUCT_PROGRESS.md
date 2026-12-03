@@ -96,6 +96,11 @@
 
 ## 三、历史版本更新与 Bug 修复全量记录
 
+### macOS CLI 测试版（基于 `v1.7.2`）
+
+- `KuroCat.app/Contents/MacOS/KuroCat show` 与 `hide` 控制当前登录会话中已启动的测试版。命令与菜单共用桌宠显隐逻辑，重复执行维持指定状态，OBS 配置照常保留。
+- 未找到支持 CLI 的运行实例或收不到确认时返回 1。额外参数返回 2。
+
 ### `v1.7.2`（2026-12-03）
 
 - **密码框安全输入模式闭眼（#107）**：三端系统识别密码框获得焦点（macOS `IsSecureEventInputEnabled`/AX、Windows UIA/`ES_PASSWORD`、Linux AT-SPI）时小猫自动闭眼，并暂停打字动画、键帽气泡、按键音效与今日击键/KPM 统计；Linux AT-SPI 增加 `GCancellable` 生命周期保护与旧版 `(s)` 注册签名回退。
