@@ -13,6 +13,7 @@ permissions:
 
 jobs:
   build-windows:
+    if: github.ref_name != 'home-49/verify-visibility'
     runs-on: windows-latest
     permissions:
       actions: read
@@ -103,7 +104,7 @@ jobs:
           path: windows/KuroCat.exe
 
   build-macos:
-    runs-on: macos-latest
+    runs-on: macos-15-intel
     steps:
       - name: Checkout
         uses: actions/checkout@v4
@@ -190,6 +191,7 @@ jobs:
           path: KuroCat-macOS-universal.zip
 
   build-linux:
+    if: github.ref_name != 'home-49/verify-visibility'
     strategy:
       matrix:
         include:
