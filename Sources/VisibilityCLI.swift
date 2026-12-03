@@ -38,7 +38,7 @@ enum VisibilityCLI: Int32 {
             CFMessagePortInvalidate(port)
             return nil
         }
-        CFRunLoopAddSource(CFRunLoopGetMain(), source, kCFRunLoopCommonModes)
+        CFRunLoopAddSource(CFRunLoopGetMain(), source, CFRunLoopMode.commonModes)
         return port
     }
 
@@ -49,7 +49,7 @@ enum VisibilityCLI: Int32 {
         }
 
         var reply: Unmanaged<CFData>?
-        let status = CFMessagePortSendRequest(port, rawValue, nil, 1, 2, kCFRunLoopDefaultMode, &reply)
+        let status = CFMessagePortSendRequest(port, rawValue, nil, 1, 2, CFRunLoopMode.defaultMode.rawValue, &reply)
         let response = reply.map { $0.takeRetainedValue() as Data }
         guard status == kCFMessagePortSuccess, response == Self.acknowledgement else {
             fputs("The running KuroCat instance did not acknowledge the visibility command.\n", stderr)
